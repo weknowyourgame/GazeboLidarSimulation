@@ -1,0 +1,79 @@
+#!/bin/bash
+
+CWD=$(pwd)
+
+MODEL_DIR="${CWD}/gazebo/models"
+PLUGIN_DIR="${CWD}/gazebo/plugins"
+WORLD_DIR="${CWD}/gazebo/worlds"
+WORLD_FILE="adaptive_lidar_world.world"
+GZ_INCLUDE_DIR="${CWD}"
+
+function usage {
+    echo ""
+    echo "Usage:"
+    echo ""
+    echo "run [build|help]"
+    echo ""
+    echo "  Options"
+    echo "      run   - Build and run the project"
+    echo "      build - Only build the project"
+    echo "      help  - Show this help message"
+    echo ""
+}
+
+function build {
+    mkdir -p ${PLUGIN_DIR}/build
+    cd ${PLUGIN_DIR}/build
+    rm -rf ./*
+    # Try to locate gazebo_DIR via pkg-config and common system paths if not provided
+    if [ -z "${gazebo_DIR}" ]; then
+        CANDIDATES=()
+        GZ_PREFIX=$(pkg-config --variable=prefix gazebo 2>/dev/null)
+        if [ -n "${GZ_PREFIX}" ]; then
+            CANDIDATES+=("${GZ_PREFIX}/lib/cmake/gazebo")
+            CANDIDATES+=("${GZ_PREFIX}/lib/x86_64-linux-gnu/cmake/gazebo")
+            CANDIDATES+=("${GZ_PREFIX}/lib/$(uname -m)-linux-gnu/cmake/gazebo")
+            CANDIDATES+=("${GZ_PREFIX}/share/gazebo/cmake")
+        fi
+        # Common distro paths
+        CANDIDATES+=("/usr/lib/x86_64-linux-gnu/cmake/gazebo")
+        CANDIDATES+=("/usr/lib/$(uname -m)-linux-gnu/cmake/gazebo")
+        CANDIDATES+=("/usr/lib/cmake/gazebo")
+        CANDIDATES+=("/usr/share/gazebo/cmake")
+        for d in "${CANDIDATES[@]}"; do
+            if [ -d "$d" ] && [ -f "$d/gazebo-config.cmake" -o -f "$d/gazeboConfig.cmake" ]; then
+                export gazebo_DIR="$d"
+                break
+            fi
+        done
+    fi
+    cmake .. ${gazebo_DIR:+-Dgazebo_DIR=${gazebo_DIR}} ${CMAKE_PREFIX_PATH:+-DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}}
+    make
+}
+
+function run {
+    export GAZEBO_MODEL_PATH="${GAZEBO_MODEL_PATH}:${MODEL_DIR}" && export GAZEBO_PLUGIN_PATH="${GAZEBO_PLUGIN_PATH}:${PLUGIN_DIR}/build"
+    cd ${WORLD_DIR}
+    gazebo --verbose ${WORLD_FILE}
+}
+
+function buildrun {
+    build
+    run
+}
+
+if [[ "$#" -eq 0 ]]; then
+    buildrun
+elif [[ "$#" -eq 1 ]]; then
+    if [[ "$1" == "build" ]]; then
+       build
+    elif [[ "$1" == "run" ]]; then
+       run
+   else
+       usage
+    fi
+else
+    usage
+fi
+
+cd ${CWD}
